@@ -1466,7 +1466,7 @@ test('a refresh walks every list and fills every open row in', async () => {
   const doc = pageOf(listHtml({ owner, repo, state: 'triage', ids: [triage] }));
   const storage = fakeStorage();
   cache.setStorage(storage);
-  // The published advisory is the completed view's to read, not the table's.
+  // The published advisory is read after the open ones and gets no row.
   const fetch = fakeFetch({
     [`${base}?state=draft`]: listHtml({ owner, repo, state: 'draft', ids: [draft] }),
     ...doneLists({ owner, repo }),
@@ -1494,6 +1494,7 @@ test('a refresh walks every list and fills every open row in', async () => {
       `${base}/${draft}`,
       `${base}?state=published`,
       `${base}?state=closed`,
+      `${base}/${published}`,
     ]);
     assert.ok(summary !== null && summary.read.fetched === 2, 'both advisories were not read');
 
@@ -2634,6 +2635,142 @@ test('the statistics view shown mid-walk gets every list, then every advisory re
       `${base}/${PUBLISHED_Q}`,
       `${base}/${CLOSED_R}`,
     ]);
+  } finally {
+    clockAt = started;
+  }
+});
+
+const PUBLISHED_FRESH = 'GHSA-ssss-ssss-ssss';
+const CLOSED_FRESH = 'GHSA-tttt-tttt-tttt';
+
+/**
+ * Load a page whose lists hold one triage advisory and one draft one, never
+ * read, and two published and two closed ones, one of each read long enough
+ * ago to be stale. Each hook runs once, while the request for its URL is out.
+ *
+ * @param {string} owner
+ * @param {string} mode The view mode showing through the page load.
+ * @param {(held: { base: string, doc: Document }) => Record<string, () => void>} [hooksFor]
+ */
+async function loadingCompleted(owner, mode, hooksFor = () => ({})) {
+  const DAY = 24 * 60 * MINUTE;
+  const ref = { owner, repo: 'repo' };
+  const base = `/${owner}/${ref.repo}/security/advisories`;
+  const fetch = fakeFetch({
+    [`${base}?state=draft`]: listHtml({ ...ref, state: 'draft', ids: [DRAFT_B] }),
+    [`${base}?state=published`]: listHtml({
+      ...ref,
+      state: 'published',
+      ids: [PUBLISHED_FRESH, PUBLISHED_P],
+    }),
+    [`${base}?state=closed`]: listHtml({ ...ref, state: 'closed', ids: [CLOSED_FRESH, CLOSED_R] }),
+    [`${base}/${TRIAGE_A}`]: detailHtml(TRIAGE_A, 'Triage'),
+    [`${base}/${DRAFT_B}`]: detailHtml(DRAFT_B, 'Draft'),
+    [`${base}/${PUBLISHED_P}`]: detailHtml(PUBLISHED_P, 'Published'),
+    [`${base}/${PUBLISHED_FRESH}`]: detailHtml(PUBLISHED_FRESH, 'Published'),
+    [`${base}/${CLOSED_R}`]: detailHtml(CLOSED_R, 'Closed'),
+    [`${base}/${CLOSED_FRESH}`]: detailHtml(CLOSED_FRESH, 'Closed'),
+  });
+  const doc = pageOf(listHtml({ ...ref, state: 'triage', ids: [TRIAGE_A] }));
+  const storage = fakeStorage();
+  cache.setStorage(storage);
+  // A published advisory is stale after 30 days and up to 5 more, and a
+  // closed one after 7.
+  for (const [ghsaId, state, days] of /** @type {const} */ ([
+    [PUBLISHED_P, 'Published', 36],
+    [PUBLISHED_FRESH, 'Published', 29],
+    [CLOSED_R, 'Closed', 8],
+    [CLOSED_FRESH, 'Closed', 6],
+  ])) {
+    await cache.putAdvisory({ ...ref, ghsaId }, storedDetail(ghsaId, state), {
+      storage,
+      at: clockAt - days * DAY,
+    });
+  }
+  const hooks = hooksFor({ base, doc });
+  await table.render(doc);
+  table.setViewMode(doc, mode);
+  const summary = await table.refresh(doc, {
+    storage,
+    fetch: async (url, init) => {
+      const hook = hooks[String(url)];
+      delete hooks[String(url)];
+      hook?.();
+      return fetch.send(url, init);
+    },
+    wait: advance,
+    href: `https://github.com${base}?state=triage`,
+  });
+  return { base, doc, urls: fetch.urls, summary };
+}
+
+test('an open table page load reads the stale published and closed advisories after the open ones', async () => {
+  const started = clockAt;
+  try {
+    const { base, doc, urls, summary } = await loadingCompleted(
+      'walk-open-completed',
+      table.VIEW_TABLE
+    );
+    assert.deepStrictEqual(urls, [
+      `${base}?state=draft`,
+      `${base}/${TRIAGE_A}`,
+      `${base}/${DRAFT_B}`,
+      `${base}?state=published`,
+      `${base}?state=closed`,
+      `${base}/${PUBLISHED_P}`,
+      `${base}/${CLOSED_R}`,
+    ]);
+    assert.ok(summary !== null && summary.read.fetched === 2, 'the refresh did not report the two open reads');
+    assert.deepStrictEqual(
+      tableRows(doc)
+        .map((row) => row.getAttribute('data-bghsa-ghsa'))
+        .sort(),
+      [TRIAGE_A, DRAFT_B],
+      'the open table drew a row for a completed advisory'
+    );
+  } finally {
+    clockAt = started;
+  }
+});
+
+test("a page load showing GitHub's view reads the stale published and closed advisories as the open table does", async () => {
+  const started = clockAt;
+  try {
+    const { base, urls } = await loadingCompleted('walk-native-completed', table.VIEW_NATIVE);
+    assert.deepStrictEqual(urls, [
+      `${base}?state=draft`,
+      `${base}/${TRIAGE_A}`,
+      `${base}/${DRAFT_B}`,
+      `${base}?state=published`,
+      `${base}?state=closed`,
+      `${base}/${PUBLISHED_P}`,
+      `${base}/${CLOSED_R}`,
+    ]);
+  } finally {
+    clockAt = started;
+  }
+});
+
+test('the progress chip counts the completed advisories the open table reads', async () => {
+  const started = clockAt;
+  try {
+    /** @type {Record<string, string | null>} */
+    const said = {};
+    const { base, doc } = await loadingCompleted('walk-open-completed-chip', table.VIEW_TABLE, (held) => {
+      /** @param {string} url @returns {[string, () => void]} */
+      const sample = (url) => [url, () => (said[url] = progressText(held.doc))];
+      return Object.fromEntries([
+        sample(`${held.base}/${DRAFT_B}`),
+        sample(`${held.base}/${PUBLISHED_P}`),
+        sample(`${held.base}/${CLOSED_R}`),
+      ]);
+    });
+    assert.deepStrictEqual(said, {
+      [`${base}/${DRAFT_B}`]: 'Loading open (1 left)...',
+      [`${base}/${PUBLISHED_P}`]: 'Loading completed (2 left)...',
+      [`${base}/${CLOSED_R}`]: 'Loading completed (1 left)...',
+    });
+    assert.strictEqual(progressText(doc), null, 'the chip stayed after the refresh finished');
   } finally {
     clockAt = started;
   }

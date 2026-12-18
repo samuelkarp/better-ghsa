@@ -2746,12 +2746,18 @@ async function until(what, done) {
 }
 
 /**
+ * Long enough that every advisory read before it is stale. A published one
+ * is stale after 30 days and up to 5 more.
+ */
+const ALL_STALE = 36 * 24 * 60 * MINUTE;
+
+/**
  * Serve the visible triage list with its one open advisory, and completed
  * lists holding one published and one closed advisory, every page readable.
  * Start a page load on the open table the way the content script does, with
  * one render pass whose refresh walks the lists and reads the open advisory,
- * and return once that refresh and its walk have ended. The location stays
- * on the repository's list until `leave` runs.
+ * then the completed ones, and return once that refresh and its walk have
+ * ended. The location stays on the repository's list until `leave` runs.
  *
  * @param {string} prefix Two letters that make the completed advisories' IDs.
  * @returns {Promise<{
@@ -2801,7 +2807,7 @@ async function walkedOnTable(prefix) {
   }
 }
 
-test('the statistics shown after the walk ended read the completed advisories at once', async () => {
+test('the statistics shown after the walk ended read the stale advisories at once', async () => {
   const { doc, published, closed, walked, leave } = await walkedOnTable('sa');
   try {
     assert.deepStrictEqual(walked, [
@@ -2810,6 +2816,8 @@ test('the statistics shown after the walk ended read the completed advisories at
       detailUrl(TRIAGE_ID),
       listUrl(REF, 'published'),
       listUrl(REF, 'closed'),
+      detailUrl(closed),
+      detailUrl(published),
     ]);
     const over = () =>
       textsOf(doc, `#${statistics.ROOT_ID} .bghsa-stats-over span.Label`);
@@ -2820,50 +2828,50 @@ test('the statistics shown after the walk ended read the completed advisories at
       reading = over();
     };
 
-    // Nothing on the page changes after the click. No render pass runs.
+    // Every advisory goes stale. Nothing on the page changes after the
+    // click. No render pass runs.
+    clockAt += ALL_STALE;
     const before = asked.length;
     statsToggle(doc).click();
     await until(
-      'read the completed advisories and drew them',
-      () => asked.length - before === 2 && !over().includes('Loading...')
+      'read the stale advisories and drew them',
+      () => asked.length - before === 3 && !over().includes('Loading...')
     );
     assert.deepStrictEqual(
       asked.slice(before).sort(),
-      [detailUrl(published), detailUrl(closed)].sort(),
-      'showing the statistics walked a finished list or read a fresh advisory'
+      [TRIAGE_ID, published, closed].map(detailUrl).sort(),
+      'showing the statistics walked a finished list'
     );
     assert.ok(
-      reading.includes('Loading...') && reading.some((chip) => chip.endsWith('not loaded yet')),
+      reading.includes('Loading...'),
       `the chips while the completed advisories were read: ${JSON.stringify(reading)}`
     );
-    assert.ok(
-      !over().some((chip) => chip.endsWith('not loaded yet')),
-      `the statistics drawn after the reads: ${JSON.stringify(over())}`
-    );
   } finally {
+    delete during[detailUrl(published)];
     leave();
   }
 });
 
 test('leaving the statistics shown after the walk ended asks for nothing', async () => {
-  const { doc, published, closed, leave } = await walkedOnTable('sd');
+  const { doc, leave } = await walkedOnTable('sd');
   try {
     const over = () =>
       textsOf(doc, `#${statistics.ROOT_ID} .bghsa-stats-over span.Label`);
     const shown = asked.length;
     statsToggle(doc).click();
+    assert.ok(table.progressOf(doc) !== null, 'showing the statistics started no refresh');
     await until(
-      'read the completed advisories and drew them',
-      () => asked.length - shown === 2 && !over().includes('Loading...')
+      'ended the refresh and drew the statistics',
+      () => table.progressOf(doc) === null && over().length > 0 && !over().includes('Loading...')
     );
     assert.deepStrictEqual(
-      asked.slice(shown).sort(),
-      [detailUrl(published), detailUrl(closed)].sort(),
-      'showing the statistics read something other than the completed advisories'
+      asked.slice(shown),
+      [],
+      'showing the statistics walked a finished list or read a fresh advisory'
     );
 
     // Every advisory goes stale. A refresh on leaving would read.
-    clockAt += 31 * 24 * 60 * MINUTE;
+    clockAt += ALL_STALE;
     const before = asked.length;
     statsToggle(doc).click();
     assert.strictEqual(table.viewMode(doc), table.VIEW_TABLE, 'the toggle did not show the table');
@@ -2874,17 +2882,26 @@ test('leaving the statistics shown after the walk ended asks for nothing', async
   }
 });
 
-test('the completed view shown after the walk ended reads its advisories at once', async () => {
+test('the completed view shown after the walk ended reads its stale advisories at once', async () => {
   const { doc, published, closed, leave } = await walkedOnTable('sb');
   try {
+    // Every advisory goes stale. The refresh that is due reads the open one
+    // once the view's reads have ended.
+    clockAt += ALL_STALE;
     const before = asked.length;
     doneToggle(doc).click();
     assert.strictEqual(view.stateOf(doc).reading, true, 'the view does not say it is loading');
-    await until('read the completed advisories', () => !view.stateOf(doc).reading);
+    await until(
+      'read the completed advisories and ended the refresh',
+      () =>
+        !view.stateOf(doc).reading &&
+        asked.length - before === 3 &&
+        table.progressOf(doc) === null
+    );
     assert.deepStrictEqual(
-      asked.slice(before).sort(),
-      [detailUrl(published), detailUrl(closed)].sort(),
-      'opening the view walked a finished list or read a fresh advisory'
+      asked.slice(before),
+      [detailUrl(closed), detailUrl(published), detailUrl(TRIAGE_ID)],
+      'opening the view walked a finished list or read an open advisory first'
     );
     assert.deepStrictEqual(view.stateOf(doc).corpus?.unread, [], 'a completed row went unread');
   } finally {
@@ -2895,8 +2912,11 @@ test('the completed view shown after the walk ended reads its advisories at once
 test('the completed view shown while the statistics read paints each read as it lands', async () => {
   const { doc, published, closed, leave } = await walkedOnTable('se');
   try {
-    // The statistics start a walk whose lists this page load has walked, and
-    // the completed view joins it while it reads the completed advisories.
+    // Every advisory goes stale. The statistics start a walk whose lists
+    // this page load has walked, and the completed view joins it while it
+    // reads the completed advisories again.
+    clockAt += ALL_STALE;
+    const stale = clockAt;
     /** @type {string[]} */
     const said = [];
     during[detailUrl(closed)] = async () => {
@@ -2904,16 +2924,20 @@ test('the completed view shown while the statistics read paints each read as it 
     };
     during[detailUrl(published)] = async () => {
       const held = view.stateOf(doc).corpus;
-      const read = held === null ? 0 : held.members.filter((each) => each.advisory !== null).length;
+      const read =
+        held === null
+          ? 0
+          : held.members.filter((each) => each.observedAt !== null && each.observedAt >= stale)
+              .length;
       const rows = doc.querySelectorAll(`#${view.ROOT_ID} [data-bghsa-ghsa]`).length;
-      said.push(`${rows} rows, ${read} read`);
+      said.push(`${rows} rows, ${read} read again`);
     };
     statsToggle(doc).click();
     await until(
       'ended the collection and the walk',
       () => table.viewMode(doc) === view.MODE && !view.stateOf(doc).reading
     );
-    assert.deepStrictEqual(said, ['2 rows, 1 read'], 'the rows waited for the last read');
+    assert.deepStrictEqual(said, ['2 rows, 1 read again'], 'the rows waited for the last read');
     assert.deepStrictEqual(view.stateOf(doc).corpus?.unread, [], 'a completed row went unread');
   } finally {
     delete during[detailUrl(published)];
@@ -3182,7 +3206,7 @@ test('the completed view shown during the open reads walks and reads its own fir
   assert.deepStrictEqual(view.stateOf(doc).corpus?.unread, [], 'a completed row went unread');
 });
 
-test('the completed view shown after the walk ended paints each read as it lands', async () => {
+test('the completed view shown after the walk ended asks for nothing the open table read', async () => {
   const { trace, doc } = await switchedFromTable('tc', [() => null]);
   assert.deepStrictEqual(trace, [
     'triage list: completed none, 0 read; open Loading...',
@@ -3192,10 +3216,12 @@ test('the completed view shown after the walk ended paints each read as it lands
     'ob: completed none, 0 read; open Loading open (1 left)...',
     'published list: completed none, 0 read; open Loading...',
     'closed list: completed none, 0 read; open Loading...',
+    // The open table reads the completed advisories, and its chip counts
+    // none of them.
+    'ca: completed none, 0 read; open Loading completed (3 left)...',
+    'pa: completed none, 0 read; open Loading completed (2 left)...',
+    'pb: completed none, 0 read; open Loading completed (1 left)...',
     'show completed: completed Loading..., 0 read; open none',
-    'ca: completed Loading (3 left)..., 0 read; open none',
-    'pa: completed Loading (2 left)..., 1 read; open none',
-    'pb: completed Loading (1 left)..., 2 read; open none',
     'the end: completed none, 3 read; open none',
   ]);
   assert.deepStrictEqual(view.stateOf(doc).corpus?.unread, [], 'a completed row went unread');
@@ -3219,9 +3245,9 @@ test('the completed view shown, left, and shown again counts only its own work',
     'ob: completed Loading..., 0 read; open Loading open (1 left)...',
     'show completed: completed Loading..., 0 read; open Loading open (1 left)...',
     'closed list: completed Loading..., 0 read; open Loading...',
-    'ca: completed Loading (3 left)..., 0 read; open Loading...',
-    'pa: completed Loading (2 left)..., 1 read; open Loading...',
-    'pb: completed Loading (1 left)..., 2 read; open Loading...',
+    'ca: completed Loading (3 left)..., 0 read; open Loading completed (3 left)...',
+    'pa: completed Loading (2 left)..., 1 read; open Loading completed (2 left)...',
+    'pb: completed Loading (1 left)..., 2 read; open Loading completed (1 left)...',
     'the end: completed none, 3 read; open none',
   ]);
   assert.deepStrictEqual(view.stateOf(doc).corpus?.unread, [], 'a completed row went unread');
@@ -3232,7 +3258,7 @@ test('the chip says loading, not a count, while the completed lists are walked',
   try {
     // The last page load went away with a published advisory still queued,
     // and every advisory has gone stale since.
-    clockAt += 31 * 24 * 60 * MINUTE;
+    clockAt += ALL_STALE;
     await cache.putProgress(
       REF,
       {
@@ -3264,9 +3290,10 @@ test('the chip says loading, not a count, while the completed lists are walked',
       'ended the collection and the walk',
       () => !view.stateOf(doc).reading && table.progressOf(doc) === null
     );
+    // Both rows carry the reads of the page load before this one.
     assert.deepStrictEqual(said, [
-      `published list: ${table.WALKING_TEXT}`,
-      'first read: Loading (2 left)...',
+      `published list: 2 loaded from cache+${table.WALKING_TEXT}`,
+      'first read: 2 loaded from cache+Loading (2 left)...',
     ]);
     assert.deepStrictEqual(view.stateOf(doc).corpus?.unread, [], 'a completed row went unread');
   } finally {
@@ -3317,7 +3344,7 @@ async function pressedWhileSaving(prefix, first, second) {
   /** @type {() => void} */
   let release = () => {};
   try {
-    clockAt += 31 * 24 * 60 * MINUTE;
+    clockAt += ALL_STALE;
     const chip = () => textsOf(doc, `#${view.ROOT_ID} .bghsa-done-header span.Label`).join('+');
     /** @type {string[]} */
     const said = [];
@@ -4237,7 +4264,7 @@ test('the statistics reload sits with the exports and rereads all it covers once
   }
 });
 
-test('the open table shown during a statistics reload counts down only open reads', async () => {
+test('the open table shown during a statistics reload counts down the open reads, then the completed ones', async () => {
   const { doc, triage, draft, done, leave } = await cachedOnTable('oe');
   const ids = [...triage, draft, ...done];
   try {
@@ -4268,8 +4295,8 @@ test('the open table shown during a statistics reload counts down only open read
       'open | Loading open (3 left)...',
       'open | Loading open (2 left)...',
       'open | Loading open (1 left)...',
-      'completed | Loading...',
-      'completed | Loading...',
+      'completed | Loading completed (2 left)...',
+      'completed | Loading completed (1 left)...',
     ]);
   } finally {
     for (const id of ids) delete during[detailUrl(id)];

@@ -127,7 +127,7 @@ if (typeof require === 'function') {
  *   reading advisories.
  * @property {number} left The unread advisory count. This is zero during the crawl,
  *   while the total is unknown.
- * @property {'open'} [group] The group of advisories counted, for a chip
+ * @property {'open' | 'done'} [group] The group of advisories counted, for a chip
  *   that names it.
  */
 
@@ -210,11 +210,12 @@ if (typeof require === 'function') {
   const WALKING_TEXT = 'Loading...';
 
   /**
-   * What the open table's progress chip calls the group it counts.
+   * What the open table's progress chip calls each group it counts. Published
+   * and closed advisories are the completed ones.
    *
-   * @type {Readonly<Record<'open', string>>}
+   * @type {Readonly<Record<'open' | 'done', string>>}
    */
-  const GROUP_NAMES = { open: 'open' };
+  const GROUP_NAMES = { open: 'open', done: 'completed' };
 
   const FACET_ATTRIBUTE = 'data-bghsa-facet';
 
@@ -1919,7 +1920,7 @@ if (typeof require === 'function') {
 
   /**
    * The lists of each group: open is triage and draft, done is published and
-   * closed. The open table reads the open group's advisories and the
+   * closed. The open table draws the open group's advisories and the
    * completed view the done group's.
    *
    * @type {Readonly<Record<WalkGroup, readonly string[]>>}
@@ -1953,14 +1954,20 @@ if (typeof require === 'function') {
 
   /**
    * The groups whose advisories a view mode asks the walk to read while it
-   * shows. The open table asks through its refresh and the completed view
-   * through its collection, which listens for the reads it asks for. The
-   * statistics view has neither and is drawn again once the refresh ends. It
-   * asks for both.
+   * shows. The refresh asks for the open group whichever view shows, and the
+   * completed view asks for the done group through its collection, which
+   * listens for the reads it asks for. The open table and GitHub's view ask
+   * for the done group here and draw none of its reads. The statistics view
+   * has no collection and is drawn again once the refresh ends. It asks for
+   * both.
    *
    * @type {Readonly<Record<string, readonly WalkGroup[]>>}
    */
-  const ASKS = { statistics: ['open', 'done'] };
+  const ASKS = {
+    [VIEW_TABLE]: ['done'],
+    [VIEW_NATIVE]: ['done'],
+    statistics: ['open', 'done'],
+  };
 
   /**
    * The page load of each document: the repository whose advisory list it
@@ -2561,7 +2568,10 @@ if (typeof require === 'function') {
     const updates = [];
     /** @type {Promise<unknown>[]} The merge box reads this refresh started. */
     const reads = [];
-    /** @type {() => RefreshProgress} The open advisories' work left. */
+    /**
+     * @type {() => RefreshProgress} The work left in the group being counted:
+     *   the open advisories, then the completed ones.
+     */
     let work = () => ({ phase: 'walking', left: 0 });
     /** @type {(ghsaId: string, entry: import('../common/cache.js').CacheEntry, fetched: boolean) => void} */
     const listener = (ghsaId, entry, fetched) => {
@@ -2598,7 +2608,8 @@ if (typeof require === 'function') {
       diag(
         `fill open settled remaining=${read.remaining.length} failed=${read.failed.length} updates=${updates.length}`
       );
-      setProgress(doc, { phase: 'walking', left: 0 });
+      work = () => ({ ...walking.progress('done'), group: 'done' });
+      setProgress(doc, work());
       await Promise.all(updates);
       // Reapply sorting and filters after all row updates finish.
       await pass();
