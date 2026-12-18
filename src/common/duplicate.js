@@ -77,6 +77,17 @@ if (typeof require === 'function') {
 
   /**
    * @param {Document} doc
+   * @param {DuplicatePointer} pointer
+   * @returns {Element} The link the pointer describes.
+   */
+  function buildLink(doc, pointer) {
+    const link = element(doc, 'a', 'bghsa-duplicate', pointer.text);
+    link.setAttribute('href', pointer.href);
+    return link;
+  }
+
+  /**
+   * @param {Document} doc
    * @param {string} className The span's CSS class.
    * @param {string} value The stored value.
    * @param {{ owner: string, repo: string } | null} ref
@@ -86,9 +97,7 @@ if (typeof require === 'function') {
     const pointer = pointerOf(value, ref);
     if (pointer === null) return element(doc, 'span', className, `${OF} ${displayed(value)}`);
     const box = element(doc, 'span', className, `${OF} `);
-    const link = element(doc, 'a', 'bghsa-duplicate', pointer.text);
-    link.setAttribute('href', pointer.href);
-    box.append(link);
+    box.append(buildLink(doc, pointer));
     return box;
   }
 
@@ -97,6 +106,7 @@ if (typeof require === 'function') {
     NUMBERED_URL,
     displayed,
     pointerOf,
+    buildLink,
     buildDuplicate,
   };
 

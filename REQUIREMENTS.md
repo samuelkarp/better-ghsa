@@ -187,7 +187,7 @@ repository and `owner/repo#412` for other repositories.
 
 ### Derived state
 
-Derived state is read from the advisory detail page and is never stored.
+Derived state is read from advisory detail pages and is never stored.
 
 **Patch.** Whether a private fork exists, which pull requests are open in it,
 and which branches they target. Combined with the stored backport targets, this
@@ -233,6 +233,15 @@ when no maintainer has acted.
 
 **Embargo overdue.** The embargo lift date has passed and the advisory is not
 published.
+
+**Duplicates.** The advisories in the same repository whose closure reason is
+`duplicate` and whose duplicate pointer is this advisory's GHSA identifier,
+compared without regard to letter case. Count a duplicate in any advisory
+state. Do not count a duplicate's own duplicates, and do not count an advisory
+as a duplicate of itself. Read the duplicates from the repository's cached
+advisories (section 2) without sending a request. They are incomplete while one
+of the repository's advisory lists has not been walked to its last page or an
+advisory the lists name has not been read.
 
 Every triage value is classified as blocked on us or blocked on the reporter,
 and that classification drives sorting and filtering.
@@ -309,6 +318,16 @@ implementation. Also show the stored triage value and waiting duration in a
 separate row. Show the patch chip for draft advisories. Omit severity, CVE, and
 the list of snapshots from the panel. Mark untrusted snapshots on their comments
 in the thread alongside the author role labels from section 4.
+
+Show the advisory's duplicates (section 6) in a "Duplicates" row after the
+closure reason, in every advisory state. Give each duplicate a line with its
+GHSA identifier linked to its advisory, its report date, its reporter, and its
+state, in the form and colors of the done page (section 10). Order the
+duplicates by report time, oldest first. Place duplicates without a report time
+last, in GHSA identifier order. Lead the row with an "Incomplete" chip while the duplicates are
+incomplete, and say on hover how to complete them. Hide the row when the
+duplicates are complete and the advisory has none. Look for the duplicates once
+each time the advisory page opens.
 
 On a draft advisory, the panel's first section is "Ready" and shows readiness
 from section 6. It has one line each for "Package", "Affected versions", and
