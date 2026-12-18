@@ -1397,9 +1397,9 @@ test('the header says what the refresh is doing and stops when it is done', asyn
 
   assert.deepStrictEqual(said, [
     table.WALKING_TEXT,
-    'Loading (3 left)...',
-    'Loading (2 left)...',
-    'Loading (1 left)...',
+    'Loading open (3 left)...',
+    'Loading open (2 left)...',
+    'Loading open (1 left)...',
     table.WALKING_TEXT,
     table.WALKING_TEXT,
   ]);

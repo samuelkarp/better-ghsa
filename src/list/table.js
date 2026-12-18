@@ -127,6 +127,8 @@ if (typeof require === 'function') {
  *   reading advisories.
  * @property {number} left The unread advisory count. This is zero during the crawl,
  *   while the total is unknown.
+ * @property {'open'} [group] The group of advisories counted, for a chip
+ *   that names it.
  */
 
 /**
@@ -206,6 +208,13 @@ if (typeof require === 'function') {
    * The advisory count is unknown while list pages are being crawled.
    */
   const WALKING_TEXT = 'Loading...';
+
+  /**
+   * What the open table's progress chip calls the group it counts.
+   *
+   * @type {Readonly<Record<'open', string>>}
+   */
+  const GROUP_NAMES = { open: 'open' };
 
   const FACET_ATTRIBUTE = 'data-bghsa-facet';
 
@@ -1188,11 +1197,12 @@ if (typeof require === 'function') {
       return element(doc, 'span', 'Label Label--secondary bghsa-list-progress', WALKING_TEXT);
     }
     if (held.left <= 0) return null;
+    const named = held.group === undefined ? '' : ` ${GROUP_NAMES[held.group]}`;
     return element(
       doc,
       'span',
       'Label Label--secondary bghsa-list-progress',
-      `Loading (${held.left} left)...`
+      `Loading${named} (${held.left} left)...`
     );
   }
 
@@ -2581,7 +2591,7 @@ if (typeof require === 'function') {
       await queue.load();
       const walking = begin(doc, parsed, options);
       held = walking;
-      work = () => walking.progress('open');
+      work = () => ({ ...walking.progress('open'), group: 'open' });
       walking.watchers.add(watcher);
       diag(`fill ask open id=${/** @type {any} */ (walking).diagId}`);
       const { read } = await walking.ask('open');

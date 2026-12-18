@@ -157,7 +157,7 @@ The table reads "No matches" when filters exclude every row.
 the advisory page of every row the table shows, however recently the cache
 last read it. The reads go through the queue shared with the other views, one
 request per second, and the chip beside the heading counts them down as
-"Loading (2 left)...". Each row updates as its read lands. The button is
+"Loading open (2 left)...". Each row updates as its read lands. The button is
 disabled while no row shows. It stays enabled during a reload, and a second
 press queues only rows that reload has not taken.
 
@@ -200,8 +200,8 @@ cached advisories" button, through the same queue. Background requests are
 throttled to one per second within each queue. Requests from separate tabs
 can occur closer together.
 
-The heading shows "Loading (12 left)..." while open advisories remain to be
-read, the one being requested included, and keeps that count while the walk
+The heading shows "Loading open (12 left)..." while open advisories remain to
+be read, the one being requested included, and keeps that count while the walk
 serves another view first. It shows "Loading..." for the rest of the refresh.
 The progress chip disappears when the refresh finishes, once the four lists are
 walked, the advisory pages the view showing asked for are read, and every merge

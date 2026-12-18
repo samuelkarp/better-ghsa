@@ -2963,7 +2963,7 @@ test('the open chip counts down past advisories another page has read', async ()
       [detailUrl(TRIAGE_ID), detailUrl(last ?? '')],
       'the walk read an advisory another page had read'
     );
-    assert.deepStrictEqual(said, ['Loading (1 left)...'], 'the chip held still past the advisories passed');
+    assert.deepStrictEqual(said, ['Loading open (1 left)...'], 'the chip held still past the advisories passed');
   } finally {
     globalThis.location = location;
     delete during[detailUrl(TRIAGE_ID)];
@@ -3166,17 +3166,17 @@ test('the completed view shown during the open reads walks and reads its own fir
   assert.deepStrictEqual(trace, [
     'triage list: completed none, 0 read; open Loading...',
     'draft list: completed none, 0 read; open Loading...',
-    'triage advisory: completed none, 0 read; open Loading (3 left)...',
-    'oa: completed none, 0 read; open Loading (2 left)...',
+    'triage advisory: completed none, 0 read; open Loading open (3 left)...',
+    'oa: completed none, 0 read; open Loading open (2 left)...',
     // The open read in flight finishes. The completed lists and advisories
     // go next, and the chip counts them alone.
-    'show completed: completed Loading..., 0 read; open Loading (2 left)...',
-    'published list: completed Loading..., 0 read; open Loading (1 left)...',
-    'closed list: completed Loading..., 0 read; open Loading (1 left)...',
-    'ca: completed Loading (3 left)..., 0 read; open Loading (1 left)...',
-    'pa: completed Loading (2 left)..., 1 read; open Loading (1 left)...',
-    'pb: completed Loading (1 left)..., 2 read; open Loading (1 left)...',
-    'ob: completed none, 3 read; open Loading (1 left)...',
+    'show completed: completed Loading..., 0 read; open Loading open (2 left)...',
+    'published list: completed Loading..., 0 read; open Loading open (1 left)...',
+    'closed list: completed Loading..., 0 read; open Loading open (1 left)...',
+    'ca: completed Loading (3 left)..., 0 read; open Loading open (1 left)...',
+    'pa: completed Loading (2 left)..., 1 read; open Loading open (1 left)...',
+    'pb: completed Loading (1 left)..., 2 read; open Loading open (1 left)...',
+    'ob: completed none, 3 read; open Loading open (1 left)...',
     'the end: completed none, 3 read; open none',
   ]);
   assert.deepStrictEqual(view.stateOf(doc).corpus?.unread, [], 'a completed row went unread');
@@ -3187,9 +3187,9 @@ test('the completed view shown after the walk ended paints each read as it lands
   assert.deepStrictEqual(trace, [
     'triage list: completed none, 0 read; open Loading...',
     'draft list: completed none, 0 read; open Loading...',
-    'triage advisory: completed none, 0 read; open Loading (3 left)...',
-    'oa: completed none, 0 read; open Loading (2 left)...',
-    'ob: completed none, 0 read; open Loading (1 left)...',
+    'triage advisory: completed none, 0 read; open Loading open (3 left)...',
+    'oa: completed none, 0 read; open Loading open (2 left)...',
+    'ob: completed none, 0 read; open Loading open (1 left)...',
     'published list: completed none, 0 read; open Loading...',
     'closed list: completed none, 0 read; open Loading...',
     'show completed: completed Loading..., 0 read; open none',
@@ -3210,14 +3210,14 @@ test('the completed view shown, left, and shown again counts only its own work',
   assert.deepStrictEqual(trace, [
     'triage list: completed none, 0 read; open Loading...',
     'draft list: completed none, 0 read; open Loading...',
-    'triage advisory: completed none, 0 read; open Loading (3 left)...',
-    'oa: completed none, 0 read; open Loading (2 left)...',
-    'show completed: completed Loading..., 0 read; open Loading (2 left)...',
-    'published list: completed Loading..., 0 read; open Loading (1 left)...',
+    'triage advisory: completed none, 0 read; open Loading open (3 left)...',
+    'oa: completed none, 0 read; open Loading open (2 left)...',
+    'show completed: completed Loading..., 0 read; open Loading open (2 left)...',
+    'published list: completed Loading..., 0 read; open Loading open (1 left)...',
     // The open table goes first again while it shows.
-    'show open: completed Loading..., 0 read; open Loading (1 left)...',
-    'ob: completed Loading..., 0 read; open Loading (1 left)...',
-    'show completed: completed Loading..., 0 read; open Loading (1 left)...',
+    'show open: completed Loading..., 0 read; open Loading open (1 left)...',
+    'ob: completed Loading..., 0 read; open Loading open (1 left)...',
+    'show completed: completed Loading..., 0 read; open Loading open (1 left)...',
     'closed list: completed Loading..., 0 read; open Loading...',
     'ca: completed Loading (3 left)..., 0 read; open Loading...',
     'pa: completed Loading (2 left)..., 1 read; open Loading...',
@@ -3285,14 +3285,14 @@ test('the completed view shown as the open reads are saved leaves them all to re
     // The completed view loads the saved progress as the open advisories
     // just queued are being saved, and every one of them is still read.
     'show completed while saving: completed Loading..., 0 read; open Loading...',
-    'published list: completed Loading..., 0 read; open Loading (3 left)...',
-    'closed list: completed Loading..., 0 read; open Loading (3 left)...',
-    'ca: completed Loading (3 left)..., 0 read; open Loading (3 left)...',
-    'pa: completed Loading (2 left)..., 1 read; open Loading (3 left)...',
-    'pb: completed Loading (1 left)..., 2 read; open Loading (3 left)...',
-    'triage advisory: completed none, 3 read; open Loading (3 left)...',
-    'oa: completed none, 3 read; open Loading (2 left)...',
-    'ob: completed none, 3 read; open Loading (1 left)...',
+    'published list: completed Loading..., 0 read; open Loading open (3 left)...',
+    'closed list: completed Loading..., 0 read; open Loading open (3 left)...',
+    'ca: completed Loading (3 left)..., 0 read; open Loading open (3 left)...',
+    'pa: completed Loading (2 left)..., 1 read; open Loading open (3 left)...',
+    'pb: completed Loading (1 left)..., 2 read; open Loading open (3 left)...',
+    'triage advisory: completed none, 3 read; open Loading open (3 left)...',
+    'oa: completed none, 3 read; open Loading open (2 left)...',
+    'ob: completed none, 3 read; open Loading open (1 left)...',
     'the end: completed none, 3 read; open none',
   ]);
   assert.deepStrictEqual(view.stateOf(doc).corpus?.unread, [], 'a completed row went unread');
@@ -3922,8 +3922,8 @@ test('the open table reload sits beside Reset and rereads the open rows shown on
       'the reload read something other than the open rows shown, or read one twice'
     );
     assert.deepStrictEqual(said, [
-      'Loading (2 left)... | 2 loaded from cache',
-      'Loading (1 left)... | 1 loaded from cache',
+      'Loading open (2 left)... | 2 loaded from cache',
+      'Loading open (1 left)... | 1 loaded from cache',
     ]);
     assert.deepStrictEqual(
       openCachedChips(doc),
@@ -4018,7 +4018,7 @@ test('the open chip returns beside the count while the loading chip shows', asyn
       () => queue.forcing().length === 0 && table.progressOf(doc) === null
     );
     assert.deepStrictEqual(cleared, [], 'the filter kept a row loaded from cache');
-    assert.deepStrictEqual(order, ['count', '1 loaded from cache', 'Loading (1 left)...']);
+    assert.deepStrictEqual(order, ['count', '1 loaded from cache', 'Loading open (1 left)...']);
   } finally {
     for (const id of open) delete during[detailUrl(id)];
     leave();
@@ -4265,9 +4265,9 @@ test('the open table shown during a statistics reload counts down only open read
       () => queue.forcing().length === 0 && table.progressOf(doc) === null
     );
     assert.deepStrictEqual(said, [
-      'open | Loading (3 left)...',
-      'open | Loading (2 left)...',
-      'open | Loading (1 left)...',
+      'open | Loading open (3 left)...',
+      'open | Loading open (2 left)...',
+      'open | Loading open (1 left)...',
       'completed | Loading...',
       'completed | Loading...',
     ]);
