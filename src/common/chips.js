@@ -197,6 +197,18 @@ if (typeof require === 'function') {
     return node;
   }
 
+  /**
+   * Match GitHub's colors for closed and published states.
+   *
+   * @param {string} state The sentence-cased state label.
+   * @returns {Chip['tone']}
+   */
+  function stateToneOf(state) {
+    if (state === 'Closed') return 'done';
+    if (state === 'Published') return 'success';
+    return undefined;
+  }
+
   const exported = {
     sentenceCase,
     TONE_RULES,
@@ -218,6 +230,7 @@ if (typeof require === 'function') {
     INCOMPLETE,
     COMPLETE,
     READINESS_TONES,
+      stateToneOf,
   };
 
   globalThis.bghsa.chips = exported;

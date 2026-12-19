@@ -128,11 +128,6 @@ if (typeof require === 'function') {
    */
   const UNCOMPUTED = {};
 
-  /**
-   * Closure-reason reads do not evaluate confirmations.
-   */
-  const NO_FINGERPRINTS = { title: null, description: null, scoring: null };
-
   const instantOf = globalThis.bghsa.text.instantOf;
 
   /**
@@ -221,7 +216,7 @@ if (typeof require === 'function') {
    */
   function closureReasonOf(advisory) {
     const merged = globalThis.bghsa.merge.mergeSnapshots(advisory.comments);
-    return globalThis.bghsa.tracking.read(merged.state, NO_FINGERPRINTS).closureReason;
+    return globalThis.bghsa.tracking.closureOf(merged).reason;
   }
 
   /**
@@ -632,7 +627,6 @@ if (typeof require === 'function') {
     monthOf,
     yearsOf,
     monthTotalsOf,
-    NO_FINGERPRINTS,
     closureReasonOf,
     scoringConfirmed,
     firstResponseAt,

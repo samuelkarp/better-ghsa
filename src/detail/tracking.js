@@ -145,6 +145,21 @@ if (typeof require === 'function') {
   }
 
   /**
+   * Closure reads do not evaluate confirmations.
+   */
+  const NO_FINGERPRINTS = { title: null, description: null, scoring: null };
+
+  /**
+   * @param {MergedState} merged
+   * @returns {{ reason: string | null, duplicateOf: string | null }} The
+   *   stored closure. Unknown reasons read as written.
+   */
+  function closureOf(merged) {
+    const held = read(merged.state, NO_FINGERPRINTS);
+    return { reason: held.closureReason, duplicateOf: held.closureDuplicateOf };
+  }
+
+  /**
    * @returns {TrackingView} Tracking defaults for an advisory without stored state.
    */
   function untracked() {
@@ -196,6 +211,7 @@ if (typeof require === 'function') {
   const exported = {
     CONFIRMATION_TRACKS,
     read,
+    closureOf,
     untracked,
     fingerprints,
     readAdvisory,
