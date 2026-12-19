@@ -31,6 +31,7 @@ interface BghsaNamespace {
   reviews: typeof import('../src/common/reviews.js');
   crawl: typeof import('../src/common/crawl.js');
   tracking: typeof import('../src/detail/tracking.js');
+  duplicates: typeof import('../src/detail/duplicates.js');
   comments: typeof import('../src/detail/comments.js');
   preserve: typeof import('../src/detail/preserve.js');
   state: typeof import('../src/detail/state.js');

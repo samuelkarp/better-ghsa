@@ -7,7 +7,8 @@ extension adds a "Better GHSA" panel to the main column above the report.
 The panel reads the open page. It sends requests to GitHub in two cases: when
 you open a draft advisory, it reads the merge box data of each open pull
 request in the private fork, and when you save an edit, it posts it to the
-advisory.
+advisory. For the "Duplicates" row it also reads the advisories the extension
+has cached for the repository.
 
 ## What it shows
 
@@ -101,6 +102,38 @@ One row for each value that has been set:
   github.com issue or pull request URL becomes a link labeled "#412" within the
   current repository or "owner/repo#412" for another repository. Other values
   display as entered.
+
+### Duplicates
+
+The "Duplicates" row lists the advisories marked as duplicates of this one,
+one to a line. An advisory is a duplicate of this one when
+its closure reason is "Duplicate" and its duplicate reference is exactly this
+advisory's GHSA identifier, in any letter case. A duplicate counts in any
+advisory state. A duplicate of a duplicate is not listed.
+
+Each line shows the duplicate's GHSA identifier as a link to that advisory, its
+report date, and its reporter, in the form
+`GHSA-xxxx-xxxx-xxxx opened 2026-03-14 by someone`, as in
+[the completed view](completed.md). A state chip follows: filled purple for
+"Closed", filled green for "Published", and uncolored for other states. A value
+the extension does not have is omitted.
+
+Duplicates are ordered by report date, oldest first. A duplicate whose report
+date is unknown comes last, in GHSA identifier order.
+
+The row is built from the advisory pages the extension has already read, as
+described for [the advisory list](advisory-list.md#reading-and-refreshing), and
+does not send a request. The panel looks for duplicates once each time the advisory
+page opens. A closure reason saved on another advisory appears here after the
+extension next reads that advisory's page.
+
+An "Incomplete" chip leads the row while one of the repository's advisory lists
+has not been walked to its last page or an advisory the lists name has not been
+read. Those advisories may be duplicates too. Hover over the chip for what to
+do. When the duplicates are complete and the advisory has none, the row is
+hidden.
+
+The row appears in every advisory state.
 
 ### Original report
 

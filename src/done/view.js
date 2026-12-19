@@ -214,11 +214,7 @@ if (typeof require === 'function') {
       edit.keyOf(advisory),
       globalThis.bghsa.merge.mergeSnapshots(advisory.comments)
     );
-    const held = globalThis.bghsa.tracking.read(
-      merged.state,
-      globalThis.bghsa.stats.NO_FINGERPRINTS
-    );
-    return { reason: held.closureReason, duplicateOf: held.closureDuplicateOf };
+    return globalThis.bghsa.tracking.closureOf(merged);
   }
 
   /**
@@ -307,18 +303,6 @@ if (typeof require === 'function') {
    */
   function stateNameOf(row) {
     return row.state === null ? null : globalThis.bghsa.chips.sentenceCase(row.state);
-  }
-
-  /**
-   * Match GitHub's colors for closed and published states.
-   *
-   * @param {string} state The normalized state label.
-   * @returns {import('../common/chips.js').Chip['tone']}
-   */
-  function stateToneOf(state) {
-    if (state === CLOSED) return 'done';
-    if (state === PUBLISHED) return 'success';
-    return undefined;
   }
 
   /**
@@ -718,7 +702,10 @@ if (typeof require === 'function') {
     const stateCell = built.cell(doc, 'bghsa-done-state');
     if (ending !== null) {
       stateCell.append(
-        globalThis.bghsa.chips.buildChip(doc, { text: ending, tone: stateToneOf(ending) })
+        globalThis.bghsa.chips.buildChip(doc, {
+          text: ending,
+          tone: globalThis.bghsa.chips.stateToneOf(ending),
+        })
       );
     }
     cells.push(stateCell);

@@ -13,6 +13,7 @@ if (typeof require === 'function') {
   require('../common/derive.js');
   require('../common/order.js');
   require('../common/chips.js');
+  require('../common/row.js');
   require('../common/readiness.js');
   require('../common/approvals.js');
   require('../common/reviews.js');
@@ -21,6 +22,7 @@ if (typeof require === 'function') {
   require('../common/branches.js');
   require('../common/cache.js');
   require('./tracking.js');
+  require('./duplicates.js');
   require('./comments.js');
   require('./preserve.js');
   require('./edit.js');
@@ -46,6 +48,7 @@ if (typeof require === 'function') {
     // Use the page text color as the fallback in both themes.
     '.bghsa-confirmation-note { color: var(--fgColor-muted, currentColor); }',
     '.bghsa-since { color: var(--fgColor-muted, currentColor); }',
+    '.bghsa-duplicates { display: flex; flex-direction: column; gap: 4px; }',
     ...globalThis.bghsa.chips.TONE_RULES,
   ].join('\n');
 
@@ -160,6 +163,13 @@ if (typeof require === 'function') {
    * @type {readonly string[]}
    */
   const SETTLED_STATES = ['published', 'closed'];
+
+  /**
+   * Shown on hover over the chip that marks the duplicates incomplete.
+   * Advisories are read while the advisory list shows.
+   */
+  const DUPLICATES_INCOMPLETE_NOTE =
+    'Not every advisory has been read. Open the advisory list and wait for it to finish loading.';
 
   /**
    * Confirmations and report preservation apply before publication or closure
@@ -377,6 +387,65 @@ if (typeof require === 'function') {
   }
 
   /**
+   * @param {Document} doc
+   * @param {import('./duplicates.js').Duplicate} duplicate
+   * @param {{ owner: string, repo: string } | null} ref The repository the duplicate
+   *   is on.
+   * @returns {Element} The duplicate's line: its link, when it was opened and by
+   *   whom in the completed view's words, and its state.
+   */
+  function buildDuplicateLine(doc, duplicate, ref) {
+    const chips = globalThis.bghsa.chips;
+    const line = element(doc, 'div', 'bghsa-chips bghsa-duplicate-line');
+    const pointer = globalThis.bghsa.duplicate.pointerOf(duplicate.ghsaId, ref);
+    line.append(
+      pointer === null
+        ? element(doc, 'span', 'bghsa-duplicate', duplicate.ghsaId)
+        : globalThis.bghsa.duplicate.buildLink(doc, pointer)
+    );
+    const meta = globalThis.bghsa.row.metaTextOf({
+      ghsaId: null,
+      openedAt: duplicate.openedAt,
+      reporter: duplicate.reporter,
+    });
+    if (meta !== '') line.append(element(doc, 'span', 'bghsa-since', meta));
+    if (duplicate.state !== null) {
+      const state = chips.sentenceCase(duplicate.state);
+      line.append(chips.buildChip(doc, { text: state, tone: chips.stateToneOf(state) }));
+    }
+    return line;
+  }
+
+  /**
+   * List the advisory's duplicates after its stored tracks, one to a line
+   * (REQUIREMENTS.md section 8).
+   *
+   * @param {Document} doc
+   * @param {import('./duplicates.js').Duplicates} duplicates
+   * @param {{ owner: string, repo: string } | null} ref The repository the duplicates
+   *   are on.
+   * @returns {Element | null} The row, or null when every advisory has been read
+   *   and none is a duplicate.
+   */
+  function buildDuplicates(doc, duplicates, ref) {
+    if (duplicates.complete && duplicates.duplicates.length === 0) return null;
+    const chips = globalThis.bghsa.chips;
+    const built = row(doc, 'Duplicates');
+    built.body.className = 'flex-auto bghsa-duplicates';
+    if (!duplicates.complete) {
+      const chip = chips.buildChip(doc, { text: chips.INCOMPLETE });
+      chip.setAttribute('title', DUPLICATES_INCOMPLETE_NOTE);
+      const line = element(doc, 'div', 'bghsa-chips');
+      line.append(chip);
+      built.body.append(line);
+    }
+    for (const duplicate of duplicates.duplicates) {
+      built.body.append(buildDuplicateLine(doc, duplicate, ref));
+    }
+    return built.row;
+  }
+
+  /**
    * These failures occur before a preservation request is sent and allow retries.
    *
    * @type {readonly string[]}
@@ -476,9 +545,11 @@ if (typeof require === 'function') {
    *   when supplied.
    * @param {import('../common/readiness.js').Readiness | null} readiness A draft's
    *   readiness.
+   * @param {import('./duplicates.js').Duplicates} [duplicates] The advisory's
+   *   duplicates, when they were looked for.
    * @returns {Element}
    */
-  function buildPanel(doc, advisory, derived, tracking, context, readiness) {
+  function buildPanel(doc, advisory, derived, tracking, context, readiness, duplicates) {
     const panel = element(doc, 'div', 'Box mb-3 bghsa-panel');
     panel.id = PANEL_ID;
     panel.setAttribute('data-bghsa-panel', '1');
@@ -494,6 +565,9 @@ if (typeof require === 'function') {
     for (const track of buildTracks(doc, tracking, embargoOverdue, advisory.ref, readiness)) {
       panel.append(track);
     }
+    const duplicatesRow =
+      duplicates === undefined ? null : buildDuplicates(doc, duplicates, advisory.ref);
+    if (duplicatesRow !== null) panel.append(duplicatesRow);
 
     if (!dealtWith) panel.append(buildPreserve(doc, advisory));
 
@@ -540,11 +614,12 @@ if (typeof require === 'function') {
    * @param {import('./edit.js').EditorContext | undefined} context Enables editing
    *   when supplied.
    * @param {import('../common/readiness.js').Readiness | null} readiness
+   * @param {import('./duplicates.js').Duplicates} [duplicates]
    * @returns {Element | null} The panel, or null if neither an anchor nor an existing panel
    *   is available.
    */
-  function injectPanel(doc, advisory, derived, tracking, context, readiness) {
-    const panel = buildPanel(doc, advisory, derived, tracking, context, readiness);
+  function injectPanel(doc, advisory, derived, tracking, context, readiness, duplicates) {
+    const panel = buildPanel(doc, advisory, derived, tracking, context, readiness, duplicates);
     const existing = doc.getElementById(PANEL_ID);
     const place = anchor(doc);
     if (place !== null) {
@@ -640,11 +715,14 @@ if (typeof require === 'function') {
    * @property {Record<string, import('../common/cache.js').ReviewResult>} results
    *   What those reads returned, by pull request number.
    * @property {Set<string>} failed The pull requests whose merge box could not be read.
+   * @property {Promise<import('./duplicates.js').Duplicates> | null} duplicates
+   *   The advisory's duplicates, looked for once per visit.
    */
 
   /**
    * The advisory each document shows. A visit reads each open pull request's
-   * merge box once, and ends when the document shows anything else.
+   * merge box once and looks for the advisory's duplicates once, and ends when
+   * the document shows anything else.
    *
    * @type {WeakMap<Document, Visit>}
    */
@@ -666,7 +744,7 @@ if (typeof require === 'function') {
     const visit =
       held !== undefined && held.key === key
         ? held
-        : { key, started: false, results: {}, failed: new Set() };
+        : { key, started: false, results: {}, failed: new Set(), duplicates: null };
     visits.set(doc, visit);
     if (visit.started || advisory.state !== DRAFT_STATE || advisory.fork === null) return visit;
     visit.started = true;
@@ -705,6 +783,21 @@ if (typeof require === 'function') {
   }
 
   /**
+   * Look for the advisory's duplicates in the cache once per visit. The walk
+   * that fills the cache stops while an advisory page shows.
+   *
+   * @param {import('../common/parse-detail.js').ParsedDetail} advisory
+   * @param {Visit} visit
+   * @returns {Promise<import('./duplicates.js').Duplicates | undefined>} The
+   *   duplicates, or undefined for an unidentified advisory.
+   */
+  function duplicatesFor(advisory, visit) {
+    if (advisory.ref === null) return Promise.resolve(undefined);
+    visit.duplicates ??= globalThis.bghsa.duplicates.find(advisory.ref);
+    return visit.duplicates;
+  }
+
+  /**
    * Read the document and place the panel. Fingerprinting confirmation values
    * requires an asynchronous digest.
    *
@@ -739,6 +832,7 @@ if (typeof require === 'function') {
     // has to be read before the first draw.
     await globalThis.bghsa.approvals.load();
     const readiness = readinessOf(advisory, context.tracking, await reviewsFor(advisory, visit));
+    const duplicates = await duplicatesFor(advisory, visit);
 
     // Changes to sequence numbers, holders, fingerprints, or unknown fields
     // require new handlers even when the displayed values are unchanged.
@@ -772,7 +866,15 @@ if (typeof require === 'function') {
 
     const placed = reusable
       ? held.panel
-      : injectPanel(doc, advisory, context.derived, context.tracking, context, readiness);
+      : injectPanel(
+          doc,
+          advisory,
+          context.derived,
+          context.tracking,
+          context,
+          readiness,
+          duplicates
+        );
 
     if (placed !== null) rendered.set(doc, { panel: placed, inputs });
     else rendered.delete(doc);

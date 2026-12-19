@@ -157,7 +157,7 @@ The table reads "No matches" when filters exclude every row.
 the advisory page of every row the table shows, however recently the cache
 last read it. The reads go through the queue shared with the other views, one
 request per second, and the chip beside the heading counts them down as
-"Loading (2 left)...". Each row updates as its read lands. The button is
+"Loading open (2 left)...". Each row updates as its read lands. The button is
 disabled while no row shows. It stays enabled during a reload, and a second
 press queues only rows that reload has not taken.
 
@@ -172,14 +172,14 @@ zero.
 The table initially displays cached data and the list markup already on the
 page. At the start of each page load, a refresh walks the lists and reads the
 open advisories' pages, stalest first. Each read updates its row in place. The
-completed view asks the walk to read the completed advisories' pages, and the
-statistics view asks for both. Before each list page and each advisory read,
-the walk picks its next work from the view showing at that moment, and the
-work of that view goes first:
+open table and the completed view ask the walk to read the completed
+advisories' pages, and the statistics view asks for both. Before each list page
+and each advisory read, the walk picks its next work from the view showing at
+that moment, and the work of that view goes first:
 
 - Open table or GitHub's view: the triage and draft lists, the open
   advisories' pages, the published and closed lists, then the completed
-  advisories' pages if a view asked for them.
+  advisories' pages.
 - Completed view: the published and closed lists, the completed advisories'
   pages, then the open work that remains.
 - Statistics view: all four lists, the open advisories' pages, then the
@@ -200,9 +200,11 @@ cached advisories" button, through the same queue. Background requests are
 throttled to one per second within each queue. Requests from separate tabs
 can occur closer together.
 
-The heading shows "Loading (12 left)..." while open advisories remain to be
-read, the one being requested included, and keeps that count while the walk
-serves another view first. It shows "Loading..." for the rest of the refresh.
+The heading shows "Loading open (12 left)..." while open advisories remain to
+be read, the one being requested included, and keeps that count while the walk
+serves another view first. It then shows "Loading completed (187 left)..." while
+completed advisories remain to be read. It shows "Loading..." for the rest of
+the refresh.
 The progress chip disappears when the refresh finishes, once the four lists are
 walked, the advisory pages the view showing asked for are read, and every merge
 box request those reads started has answered, failed, or timed out.
