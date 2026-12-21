@@ -26,6 +26,7 @@ const readiness = require('../src/common/readiness.js');
 const allowlist = require('../src/common/allowlist.js');
 
 const { fakeStorage } = require('../test-support/storage.js');
+const duplicated = require('../test-support/duplicates.js');
 
 test.before(async () => {
   allowlist.setStorage({
@@ -1874,6 +1875,226 @@ test(
     panel.stop(doc);
     await delay(20);
     approvals.setStorage(null);
+    cache.setStorage(null);
+  }
+});
+
+/**
+ * @param {import('../src/common/parse-detail.js').ParsedDetail} advisory
+ * @param {import('../src/detail/duplicates.js').Duplicates} [found]
+ * @param {import('../src/detail/tracking.js').TrackingView} [view]
+ * @returns {Element} The panel the advisory renders to with those duplicates.
+ */
+function buildDuplicated(advisory, found, view = tracking.untracked()) {
+  return panel.buildPanel(
+    blank,
+    advisory,
+    derive.derive(advisory),
+    view,
+    undefined,
+    unreviewed(advisory, view),
+    found
+  );
+}
+
+/**
+ * @param {string} ghsaId
+ * @param {Partial<import('../src/detail/duplicates.js').Duplicate>} [known]
+ * @returns {import('../src/detail/duplicates.js').Duplicate} A duplicate of which
+ *   only that is known.
+ */
+function duplicateOf(ghsaId, known = {}) {
+  return { ghsaId, openedAt: null, reporter: null, state: null, ...known };
+}
+
+/**
+ * @param {Element} root
+ * @returns {Element} The panel's "Duplicates" row body.
+ */
+function duplicatesRow(root) {
+  for (const row of root.querySelectorAll('.Box-row')) {
+    if (text(row.querySelector('.bghsa-label')) === 'Duplicates') {
+      return /** @type {Element} */ (row.querySelector('.flex-auto'));
+    }
+  }
+  throw new Error('no panel row labeled Duplicates');
+}
+
+test('the duplicates of an advisory link to each duplicate, in the order found', () => {
+  const built = buildDuplicated(triage, {
+    duplicates: [duplicateOf('GHSA-cm76-qm8v-3j95'), duplicateOf('GHSA-aaaa-bbbb-cccc')],
+    complete: true,
+  });
+  const links = Array.from(duplicatesRow(built).querySelectorAll('a'));
+  assert.deepStrictEqual(
+    links.map((link) => [text(link), link.getAttribute('href')]),
+    [
+      ['GHSA-cm76-qm8v-3j95', '/git-utensils/Spoon-Knife/security/advisories/GHSA-cm76-qm8v-3j95'],
+      ['GHSA-aaaa-bbbb-cccc', '/git-utensils/Spoon-Knife/security/advisories/GHSA-aaaa-bbbb-cccc'],
+    ]
+  );
+  assert.deepStrictEqual(texts(duplicatesRow(built), '.Label'), []);
+});
+
+test('the duplicates row follows the closure reason', async () => {
+  const view = tracking.read(
+    { triage: 'evaluating', closure: { reason: 'not a vulnerability' } },
+    await tracking.fingerprints(triage)
+  );
+  const labels = rowLabels(
+    buildDuplicated(triage, { duplicates: [duplicateOf('GHSA-cm76-qm8v-3j95')], complete: true }, view)
+  );
+  assert.deepStrictEqual(labels.slice(labels.indexOf('Closed as')), [
+    'Closed as',
+    'Duplicates',
+    'Original report',
+  ]);
+});
+
+test('an advisory without a known duplicate has no duplicates row', () => {
+  for (const found of [undefined, { duplicates: [], complete: true }]) {
+    assert.strictEqual(
+      rowLabels(buildDuplicated(triage, found)).includes('Duplicates'),
+      false,
+      `a duplicates row under ${JSON.stringify(found)}`
+    );
+  }
+});
+
+test('duplicates that may be missing some are marked incomplete', () => {
+  const some = duplicatesRow(
+    buildDuplicated(triage, { duplicates: [duplicateOf('GHSA-cm76-qm8v-3j95')], complete: false })
+  );
+  const leading = /** @type {Element} */ (some.firstElementChild);
+  assert.deepStrictEqual(
+    [texts(leading, '.Label'), texts(leading, 'a')],
+    [['Incomplete'], []],
+    'the chip does not lead the row on a line of its own'
+  );
+  assert.strictEqual(
+    some.querySelector('.Label')?.getAttribute('title'),
+    'Not every advisory has been read. Open the advisory list and wait for it to finish loading.'
+  );
+  assert.deepStrictEqual(texts(some, '.Label'), ['Incomplete']);
+  assert.deepStrictEqual(texts(some, 'a'), ['GHSA-cm76-qm8v-3j95']);
+
+  const none = duplicatesRow(buildDuplicated(triage, { duplicates: [], complete: false }));
+  assert.deepStrictEqual(texts(none, '.Label'), ['Incomplete']);
+  assert.deepStrictEqual(texts(none, 'a'), []);
+});
+
+test('each duplicate has a line with who opened it, when, and its state', () => {
+  const row = duplicatesRow(
+    buildDuplicated(triage, {
+      duplicates: [
+        duplicateOf('GHSA-cm76-qm8v-3j95', {
+          openedAt: '2026-03-14T08:00:00Z',
+          reporter: 'prakleumas',
+          state: 'Closed',
+        }),
+        duplicateOf('GHSA-aaaa-bbbb-cccc', {
+          openedAt: '2026-05-02T08:00:00Z',
+          reporter: 'samuelkarp',
+          state: 'triage',
+        }),
+        duplicateOf('GHSA-dddd-eeee-ffff', { state: 'Published' }),
+        duplicateOf('GHSA-gggg-hhhh-iiii'),
+      ],
+      complete: true,
+    })
+  );
+  const lines = Array.from(row.querySelectorAll('.bghsa-duplicate-line'));
+  assert.deepStrictEqual(
+    lines.map((line) => [
+      text(line.querySelector('a')),
+      text(line.querySelector('.bghsa-since')),
+      toned(line, '.Label').join(),
+    ]),
+    [
+      ['GHSA-cm76-qm8v-3j95', 'opened 2026-03-14 by prakleumas', 'Closed[done]'],
+      ['GHSA-aaaa-bbbb-cccc', 'opened 2026-05-02 by samuelkarp', 'Triage'],
+      ['GHSA-dddd-eeee-ffff', '', 'Published[success]'],
+      ['GHSA-gggg-hhhh-iiii', '', ''],
+    ]
+  );
+  assert.strictEqual(lines[3]?.children.length, 1, 'a line shows a part it does not have');
+});
+
+test('a duplicate whose identifier is not one shows as text', () => {
+  const row = duplicatesRow(buildDuplicated(triage, { duplicates: [duplicateOf('GHSA-short')], complete: true }));
+  assert.strictEqual(text(row), 'GHSA-short');
+  assert.deepStrictEqual(texts(row, 'a'), []);
+});
+
+test('the duplicates row shows in every advisory state', () => {
+  const closed = { ...published, state: 'Closed', timeline: [] };
+  for (const advisory of [triage, draft, published, closed]) {
+    const built = buildDuplicated(advisory, { duplicates: [duplicateOf('GHSA-cm76-qm8v-3j95')], complete: true });
+    assert.deepStrictEqual(
+      texts(duplicatesRow(built), 'a'),
+      ['GHSA-cm76-qm8v-3j95'],
+      `the duplicates of a ${advisory.state} advisory`
+    );
+  }
+});
+
+const REPOSITORY = { owner: 'git-utensils', repo: 'Spoon-Knife' };
+
+/**
+ * @param {string} ghsaId
+ * @param {string} duplicateOf The duplicate reference its state comment stores.
+ * @returns {Record<string, unknown>} What a read of a closed duplicate's page stores.
+ */
+function closedDuplicate(ghsaId, duplicateOf) {
+  return duplicated.advisory(REPOSITORY, {
+    ghsaId,
+    closure: { reason: 'duplicate', duplicateOf },
+  });
+}
+
+test('an open advisory page lists the duplicates the cache holds', async () => {
+  const duplicate = 'GHSA-cm76-qm8v-3j95';
+  const unread = 'GHSA-aaaa-bbbb-cccc';
+  const storage = await duplicated.cached(
+    REPOSITORY,
+    ['GHSA-jmvx-2wfw-xfgj', duplicate, unread],
+    [closedDuplicate(duplicate, 'ghsa-jmvx-2wfw-xfgj')]
+  );
+  const doc = parseFixture('triage-thread.html');
+  cache.setStorage(storage);
+  try {
+    const drawn = /** @type {Element} */ (await panel.render(doc));
+    assert.deepStrictEqual(texts(duplicatesRow(drawn), 'a'), [duplicate]);
+    assert.deepStrictEqual(texts(duplicatesRow(drawn), '.Label'), ['Incomplete', 'Closed']);
+
+    // A later pass over the same visit keeps the panel and what it found.
+    await cache.putAdvisory(
+      { ...REPOSITORY, ghsaId: unread },
+      closedDuplicate(unread, 'GHSA-jmvx-2wfw-xfgj'),
+      { storage, at: 0 }
+    );
+    assert.ok((await panel.render(doc)) === drawn, 'a pass over the same visit redrew the panel');
+    const listKey = /** @type {string} */ (cache.listKey(REPOSITORY));
+    assert.strictEqual(
+      storage.reads.filter((keys) => [keys].flat().includes(listKey)).length,
+      1,
+      'a pass over the same visit looked for the duplicates again'
+    );
+  } finally {
+    panel.stop(doc);
+    cache.setStorage(null);
+  }
+
+  // Another visit reads the cache again.
+  const again = parseFixture('triage-thread.html');
+  cache.setStorage(storage);
+  try {
+    const drawn = /** @type {Element} */ (await panel.render(again));
+    // Neither has a close event, so they keep identifier order.
+    assert.deepStrictEqual(texts(duplicatesRow(drawn), 'a'), [unread, duplicate]);
+    assert.deepStrictEqual(texts(duplicatesRow(drawn), '.Label'), ['Closed', 'Closed']);
+  } finally {
+    panel.stop(again);
     cache.setStorage(null);
   }
 });

@@ -43,7 +43,8 @@ again.
 ## The three surfaces
 
 **The advisory detail panel** shows patch progress in the private fork,
-waiting time, review status, and whether a draft is ready to publish. It lets
+waiting time, review status, whether a draft is ready to publish, and the
+advisories marked as duplicates of the one you are viewing. It lets
 you edit stored triage state and preserve the reporter's title and description
 in a comment before you rewrite them for publication.
 See [docs/detail-panel.md](docs/detail-panel.md).

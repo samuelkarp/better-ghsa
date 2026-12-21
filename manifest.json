@@ -50,6 +50,7 @@
         "src/common/reviews.js",
         "src/common/crawl.js",
         "src/detail/tracking.js",
+        "src/detail/duplicates.js",
         "src/detail/comments.js",
         "src/detail/preserve.js",
         "src/detail/state.js",

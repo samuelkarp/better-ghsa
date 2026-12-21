@@ -187,7 +187,7 @@ repository and `owner/repo#412` for other repositories.
 
 ### Derived state
 
-Derived state is read from the advisory detail page and is never stored.
+Derived state is read from advisory detail pages and is never stored.
 
 **Patch.** Whether a private fork exists, which pull requests are open in it,
 and which branches they target. Combined with the stored backport targets, this
@@ -233,6 +233,15 @@ when no maintainer has acted.
 
 **Embargo overdue.** The embargo lift date has passed and the advisory is not
 published.
+
+**Duplicates.** The advisories in the same repository whose closure reason is
+`duplicate` and whose duplicate pointer is this advisory's GHSA identifier,
+compared without regard to letter case. Count a duplicate in any advisory
+state. Do not count a duplicate's own duplicates, and do not count an advisory
+as a duplicate of itself. Read the duplicates from the repository's cached
+advisories (section 2) without sending a request. They are incomplete while one
+of the repository's advisory lists has not been walked to its last page or an
+advisory the lists name has not been read.
 
 Every triage value is classified as blocked on us or blocked on the reporter,
 and that classification drives sorting and filtering.
@@ -309,6 +318,16 @@ implementation. Also show the stored triage value and waiting duration in a
 separate row. Show the patch chip for draft advisories. Omit severity, CVE, and
 the list of snapshots from the panel. Mark untrusted snapshots on their comments
 in the thread alongside the author role labels from section 4.
+
+Show the advisory's duplicates (section 6) in a "Duplicates" row after the
+closure reason, in every advisory state. Give each duplicate a line with its
+GHSA identifier linked to its advisory, its report date, its reporter, and its
+state, in the form and colors of the done page (section 10). Order the
+duplicates by report time, oldest first. Place duplicates without a report time
+last, in GHSA identifier order. Lead the row with an "Incomplete" chip while the duplicates are
+incomplete, and say on hover how to complete them. Hide the row when the
+duplicates are complete and the advisory has none. Look for the duplicates once
+each time the advisory page opens.
 
 On a draft advisory, the panel's first section is "Ready" and shows readiness
 from section 6. It has one line each for "Package", "Affected versions", and
@@ -424,34 +443,34 @@ incomplete in the views that use it.
 
 Walk the triage, draft, published, and closed lists once per page load,
 whichever view is showing. The open table, the done page, and the statistics
-view all use that walk. The open table asks it to read the stale open
-advisories, the done page the stale published and closed ones, and the
-statistics view both. The done page and the statistics view ask when they open,
-and the walk starts at once if none is running. Its work has four parts: the
-open lists (triage and draft), the reads of the open advisories, the done lists
-(published and closed), and the reads of the published and closed advisories.
-Before each list page and each advisory read it requests, the walk picks the
-part that goes next from the view showing at that moment. The work of that view
-goes first, and a group's lists come before its reads:
+view all use that walk. The open table, GitHub's view, and the statistics view
+ask it to read all stale advisories, and the done page asks for the stale
+published and closed ones. The done page and the statistics view ask when they
+open, and the walk starts at once if none is running. Its work has four parts:
+the open lists (triage and draft), the reads of the open advisories, the done
+lists (published and closed), and the reads of the published and closed
+advisories. Before each list page and each advisory read it requests, the walk
+picks the part that goes next from the view showing at that moment. The work of
+that view goes first, and a group's lists come before its reads:
 
 - Open table or GitHub's view: the open lists, the open reads, the done lists,
-  then the done reads if a view asked for them.
+  then the done reads.
 - Done page: the done lists, the done reads, then the open work that remains.
 - Statistics view: all four lists, then the open reads and the done reads.
 
 Switching views moves the work of the view now showing ahead of the rest. A
 request already sent finishes, a list set aside resumes at the page it stopped
-on, and nothing already read is requested again. The open table reads only open
-advisories and the done page only published and closed ones. Opening the done
-page again within a page load does not read an open advisory. A list gains
-entries whenever an advisory changes state. The time since a list was last
-walked says nothing about what it holds. A page load begins when a page shows a
-repository's advisory list and lasts while the page moves between that list's
-tabs and the repository's advisories. Moving to another repository or to any
-other page ends it, and so does reloading the page. Within a page load, finish
-a walk that stopped part way and do not walk a finished list again. A walk an
-earlier page load left part way starts over from its first page. A list page
-that fails three times in a row abandons its walk until the next page load.
+on, and nothing already read is requested again. The done page reads only
+published and closed advisories. Opening the done page again within a page load
+does not read an open advisory. A list gains entries whenever an advisory
+changes state. The time since a list was last walked says nothing about what it
+holds. A page load begins when a page shows a repository's advisory list and
+lasts while the page moves between that list's tabs and the repository's
+advisories. Moving to another repository or to any other page ends it, and so
+does reloading the page. Within a page load, finish a walk that stopped part
+way and do not walk a finished list again. A walk an earlier page load left
+part way starts over from its first page. A list page that fails three times in
+a row abandons its walk until the next page load.
 
 ## 10. Done page and statistics
 
