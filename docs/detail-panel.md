@@ -121,11 +121,12 @@ the extension does not have is omitted.
 Duplicates are ordered by report date, oldest first. A duplicate whose report
 date is unknown comes last, in GHSA identifier order.
 
-The row is built from the advisory pages the extension has already read, as
-described for [the advisory list](advisory-list.md#reading-and-refreshing), and
-does not send a request. The panel looks for duplicates once each time the advisory
-page opens. A closure reason saved on another advisory appears here after the
-extension next reads that advisory's page.
+The panel looks for duplicates in the local cache once each time the advisory
+page opens. It includes both advisories you opened directly and those the
+extension read from [the advisory list](advisory-list.md#reading-and-refreshing).
+The panel does not send a request to find duplicates. A closure reason saved
+on another advisory appears here after the extension next reads that
+advisory's page.
 
 An "Incomplete" chip leads the row while one of the repository's advisory lists
 has not been walked to its last page or an advisory the lists name has not been

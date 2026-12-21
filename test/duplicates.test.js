@@ -337,14 +337,39 @@ test('a list not walked to its last page leaves the duplicates incomplete', asyn
   }
 });
 
-test('lists never walked leave the duplicates incomplete', async () => {
+test('a directly visited duplicate shows before the first list walk', async () => {
+  const duplicate = ghsa('dddd');
   const storage = fakeStorage();
-  await cache.putAdvisory(
-    { ...REPO, ghsaId: ghsa('dddd') },
-    duplicateOfIt(ghsa('dddd')),
-    { storage, at: 0 }
-  );
-  assert.deepStrictEqual(await found(REF, { storage }), { ghsaIds: [], complete: false });
+  await cache.putAdvisory({ ...REPO, ghsaId: duplicate }, duplicateOfIt(duplicate), { storage });
+  assert.deepStrictEqual(await found(REF, { storage }), { ghsaIds: [duplicate], complete: false });
+});
+
+test('a duplicate read after the last list walk shows alongside listed duplicates', async () => {
+  const listed = ghsa('aaaa');
+  const direct = ghsa('bbbb');
+  const storage = await cached([DUPLICATED, listed], [duplicateOfIt(listed), duplicateOfIt(direct)]);
+  const other = { ...REPO, repo: REPO.repo + '-fork', ghsaId: ghsa('cccc') };
+  const record = support.advisory(other, {
+    ghsaId: other.ghsaId,
+    closure: { reason: 'duplicate', duplicateOf: DUPLICATED },
+  });
+  await cache.putAdvisory(other, record, { storage });
+  const local = { ...storage, getKeys: async () => Object.keys(storage.entries) };
+  assert.deepStrictEqual(await found(REF, { storage: local }), {
+    ghsaIds: [listed, direct],
+    complete: true,
+  });
+});
+
+test('a failed cache lookup leaves the duplicates incomplete even after a full walk', async () => {
+  const storage = await cached([DUPLICATED], []);
+  const local = {
+    ...storage,
+    getKeys: async () => {
+      throw new Error('storage unavailable');
+    },
+  };
+  assert.deepStrictEqual(await found(REF, { storage: local }), { ghsaIds: [], complete: false });
 });
 
 test('another repository holds none of this advisory\'s duplicates', async () => {

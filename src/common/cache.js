@@ -10,9 +10,10 @@ if (typeof require === 'function') {
 }
 
 /**
- * `get(null)` returns all stored entries so clearing can select cache keys.
+ * `get(null)` returns all stored entries.
  *
  * @typedef {object} CacheStorage
+ * @property {() => Promise<string[]>} [getKeys]
  * @property {(keys: string | string[] | null) => Promise<Record<string, unknown>>} get
  * @property {(items: Record<string, unknown>) => Promise<void>} set
  * @property {(keys: string | string[]) => Promise<void>} remove
@@ -609,6 +610,38 @@ if (typeof require === 'function') {
   }
 
   /**
+   * A direct visit can cache an advisory before it appears in a list.
+   *
+   * @param {{ owner: string, repo: string }} ref
+   * @param {CacheOptions} [options]
+   * @returns {Promise<Map<string, CacheEntry> | null>} The repository's cached
+   *   advisories by lowercase identifier, or null if the read failed.
+   */
+  async function repositoryAdvisories(ref, options = {}) {
+    const repository = repositoryOf(ref);
+    const storage = options.storage ?? storageOf();
+    if (repository === null || storage === null) return null;
+    const prefix = `${ADVISORY_PREFIX}${repository}:`;
+    /** @type {Map<string, CacheEntry>} */
+    const found = new Map();
+    try {
+      // With getKeys, we can read just this repository's advisory records.
+      const held = storage.getKeys
+        ? await storage.get((await storage.getKeys()).filter((key) => key.startsWith(prefix)))
+        : await storage.get(null);
+      for (const [key, value] of Object.entries(held)) {
+        if (!key.startsWith(prefix)) continue;
+        const entry = entryFrom(value);
+        if (entry !== null) found.set(key.slice(prefix.length), entry);
+      }
+    } catch (error) {
+      diagCaught('cache repositoryAdvisories', error);
+      return null;
+    }
+    return found;
+  }
+
+  /**
    * Count consecutive 404 responses and evict at MAX_MISSES. Preserve the
    * observation time because a failed read does not refresh the advisory.
    * Callers must exclude timeouts, connection errors, other statuses, and stops.
@@ -751,6 +784,7 @@ if (typeof require === 'function') {
     putAdvisory,
     putReviews,
     getAdvisories,
+    repositoryAdvisories,
     noteMissing,
     getList,
     putList,

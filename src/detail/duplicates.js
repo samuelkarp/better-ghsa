@@ -78,10 +78,11 @@ if (typeof require === 'function') {
   async function find(ref, options = {}) {
     const cache = globalThis.bghsa.cache;
     const held = await cache.getList(ref, options);
-    if (held === null) return { duplicates: [], complete: false };
+    const entries = await cache.repositoryAdvisories(ref, options);
+    if (entries === null) return { duplicates: [], complete: false };
 
     const duplicated = fold(ref.ghsaId);
-    const list = globalThis.bghsa.crawl.listFrom(held.record);
+    const list = globalThis.bghsa.crawl.listFrom(held?.record);
     // A list not walked to its last page may name advisories its rows lack.
     let complete = Object.keys(globalThis.bghsa.parseList.STATES).every(
       (state) => list.walks[state]?.complete === true
@@ -90,29 +91,28 @@ if (typeof require === 'function') {
     const listed = new Map();
     for (const entry of Object.values(list.rows)) {
       const ghsaId = entry.row.ghsaId;
-      if (ghsaId !== null && fold(ghsaId) !== duplicated) listed.set(ghsaId, entry.row);
+      if (ghsaId !== null && fold(ghsaId) !== duplicated) listed.set(fold(ghsaId), entry.row);
     }
 
-    const entries = await cache.getAdvisories(ref, [...listed.keys()], options);
     /** @type {Duplicate[]} */
     const found = [];
-    for (const [ghsaId, row] of listed) {
-      const cached = entries.get(ghsaId);
-      const advisory =
-        cached === undefined ? null : globalThis.bghsa.record.advisoryFrom(cached.record);
-      if (advisory === null) {
-        complete = false;
-        continue;
-      }
+    for (const [id, cached] of entries) {
+      if (id === duplicated) continue;
+      const advisory = globalThis.bghsa.record.advisoryFrom(cached.record);
+      if (advisory === null) continue;
+      const row = listed.get(id);
+      listed.delete(id);
       if (isDuplicateOf(advisory, ref.ghsaId)) {
         found.push({
-          ghsaId,
-          openedAt: advisory.reportedAt ?? row.openedAt,
-          reporter: advisory.reporter ?? row.reporter,
-          state: advisory.state ?? row.state,
+          ghsaId: row?.ghsaId ?? advisory.ghsaId ?? id,
+          openedAt: advisory.reportedAt ?? row?.openedAt ?? null,
+          reporter: advisory.reporter ?? row?.reporter ?? null,
+          state: advisory.state ?? row?.state ?? null,
         });
       }
     }
+    // Any rows left over name advisories we have yet to read.
+    if (listed.size > 0) complete = false;
 
     // A duplicate without a report time comes last, and equal times keep
     // identifier order.
