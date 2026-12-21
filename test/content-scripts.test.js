@@ -690,6 +690,34 @@ test('the control opens the extension settings in a tab of their own', async () 
   assert.strictEqual(sandbox.counts.reads, 0, 'storage was read');
 });
 
+test('the settings button opens one tab after Turbo restores the advisory list', async () => {
+  const sandbox = contentScriptScope({
+    pathname: ADVISORY_LIST,
+    frame: fixture('list-page-triage.html'),
+  });
+  assert.deepStrictEqual(loadScripts(sandbox), []);
+  await settle();
+  const doc = sandbox.document;
+  assert.strictEqual(controls(sandbox), 1);
+
+  // Turbo restores a copy of the page without its event listeners.
+  doc.body.replaceWith(doc.body.cloneNode(true));
+  doc.dispatchEvent(new sandbox.window.Event('turbo:render'));
+  const restored = control(sandbox);
+  doc.dispatchEvent(new sandbox.window.Event('turbo:load'));
+  await settle();
+
+  assert.strictEqual(controls(sandbox), 1);
+  assert.ok(control(sandbox) === restored, 'the second event replaced the control');
+  const button = restored?.querySelector('button');
+  assert.ok(button);
+  button.dispatchEvent(new sandbox.window.Event('click', { bubbles: true }));
+  assert.deepStrictEqual(sandbox.opened, [
+    { url: `${EXTENSION_ORIGIN}/src/settings/settings.html`, target: '_blank' },
+  ]);
+  assert.ok(!doc.documentElement.outerHTML.includes(EXTENSION_ORIGIN));
+});
+
 test('the pages the extension runs on carry one control, above its own block', async () => {
   /** @type {[string, string][]} */
   const pages = [

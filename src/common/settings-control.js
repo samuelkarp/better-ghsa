@@ -8,6 +8,12 @@ globalThis.bghsa ??= /** @type {BghsaNamespace} */ ({});
   const LABEL = 'Better GHSA settings';
 
   /**
+   * Turbo can restore a copy of the button without its click handler.
+   * @type {WeakSet<Element>}
+   */
+  const wired = new WeakSet();
+
+  /**
    * Navigation from github.com requires the settings page to appear in the
    * manifest's `web_accessible_resources`.
    */
@@ -119,6 +125,7 @@ globalThis.bghsa ??= /** @type {BghsaNamespace} */ ({});
       // Preserve the advisory page when opening settings.
       (doc.defaultView ?? globalThis).open(url, '_blank');
     });
+    wired.add(button);
     holder.append(button);
     return holder;
   }
@@ -133,9 +140,15 @@ globalThis.bghsa ??= /** @type {BghsaNamespace} */ ({});
    */
   function show(doc = globalThis.document) {
     const held = doc.getElementById(CONTROL_ID);
-    if (held !== null) return held;
+    const button = held?.querySelector('button');
+    if (button && wired.has(button)) return held;
     const url = settingsUrl();
     if (url === null) return null;
+    if (held !== null) {
+      const control = build(doc, url);
+      held.replaceWith(control);
+      return control;
+    }
     const place = anchor(doc);
     if (place === null) return null;
     const control = build(doc, url);
